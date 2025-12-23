@@ -258,6 +258,10 @@ label {
   color: #bef264;
 }
 
+.error {
+  color: #fca5a5;
+}
+
 .catalog-filter {
   display: flex;
   gap: 12px;

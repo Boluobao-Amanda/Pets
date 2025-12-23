@@ -35,11 +35,16 @@ export interface MembershipTier {
 export interface BespokeBrief {
   id: string;
   productId: string;
+  productName: string;
   petName: string;
   guardian: string;
   requestedDelivery: string;
   notes: string;
   selections: CustomSelections;
+  paymentMethod: string;
+  shippingMethod: string;
+  createdAt: string;
+  orderId: string;
 }
 
 export interface CustomSelections {

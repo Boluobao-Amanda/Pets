@@ -9,7 +9,7 @@ import {
   productCategories,
   testimonials,
 } from './data/mockData';
-import type { CustomSelections, Order, Product } from './types';
+import type { BespokeBrief, CustomSelections, Order, OrderStage, Product } from './types';
 
 const designPhases = ['灵感版', '材质原型', '终稿锁定'];
 const paymentOptions = [
@@ -22,7 +22,20 @@ const paymentOptions = [
   { id: 'wire', name: '对公电汇', description: '适用于 Heritage 套系' },
 ];
 
+const getPaymentLabel = (paymentId: string) =>
+  paymentOptions.find((option) => option.id === paymentId)?.name ?? '支付方式';
+
+const statusSteps: Order['status'][] = ['design', 'production', 'quality', 'shipping', 'delivered'];
+
+const orderStageTemplate: OrderStage[] = [
+  { label: '设计确认', description: '参数锁定与支付确认', eta: '排期中' },
+  { label: '工坊制作', description: '材质采买 + 打样', eta: '排期中' },
+  { label: '质检封存', description: '质检、封存与留样', eta: '排期中' },
+  { label: '专线物流', description: '交付与上门调试', eta: '排期中' },
+];
+
 const moodLabels = ['静谧', '先锋', '浪漫', '户外'];
+const moodChipOptions = Array.from(new Set([...moodLabels, ...moodboards.map((item) => item.title)]));
 
 const createDefaultSelections = (product: Product): CustomSelections => ({
   color: product.customization.palette[0],
@@ -31,7 +44,28 @@ const createDefaultSelections = (product: Product): CustomSelections => ({
   pattern: product.customization.patterns[0],
   personalization: '',
   size: product.customization.sizes[0],
-  mood: moodLabels[0],
+  mood: moodChipOptions[0] ?? moodLabels[0],
+});
+
+type FeedbackMessage = { type: 'error' | 'success'; text: string };
+
+const createOrderFromBrief = (
+  orderId: string,
+  brief: Omit<BespokeBrief, 'orderId'>,
+  product: Product,
+): Order => ({
+  id: orderId,
+  reference: `PL-${product.id.toUpperCase()}-${orderId.slice(-4)}`,
+  productName: product.name,
+  previewUrl: product.heroImage,
+  status: 'design',
+  stages: orderStageTemplate.map((stage) => ({ ...stage })),
+  stageIndex: 0,
+  logistics: {
+    partner: brief.shippingMethod,
+    trackingCode: '待支付',
+    lastUpdate: `等待 ${getPaymentLabel(brief.paymentMethod)} 确认`,
+  },
 });
 
 function App() {
@@ -61,9 +95,11 @@ function App() {
     requestedDelivery: '',
     notes: '',
   });
-  const [briefs, setBriefs] = useState<string[]>([]);
+  const [briefs, setBriefs] = useState<BespokeBrief[]>([]);
+  const [briefFeedback, setBriefFeedback] = useState<FeedbackMessage | null>(null);
   const [paymentMethod, setPaymentMethod] = useState(paymentOptions[0].id);
   const [shippingMethod, setShippingMethod] = useState('白手套交付');
+  const [paymentFeedback, setPaymentFeedback] = useState<FeedbackMessage | null>(null);
   const [orderList, setOrderList] = useState<Order[]>(activeOrders);
   const [activeOrderId, setActiveOrderId] = useState(activeOrders[0].id);
 
@@ -86,6 +122,7 @@ function App() {
     setSelectedProduct(product);
     setCustomSelections(createDefaultSelections(product));
     setActivePhase(designPhases[0]);
+    setSelectedMoodboard(moodboards[0].id);
   };
 
   const handleSelectionChange = (field: keyof CustomSelections, value: string) => {
@@ -108,37 +145,102 @@ function App() {
   const handleBriefSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!bespokeForm.petName || !bespokeForm.guardian || !bespokeForm.requestedDelivery) {
+      setBriefFeedback({ type: 'error', text: '请完善宠物姓名、联系人与期望交付日期。' });
       return;
     }
-    const briefId = `BRF-${Date.now()}`;
-    setBriefs((prev) => [
-      briefId,
-      ...prev.slice(0, 3),
-    ]);
+    const now = new Date();
+    const briefId = `BRF-${now.getTime()}`;
+    const orderId = `ORD-${now.getTime()}`;
+    const nextBriefWithoutOrder: Omit<BespokeBrief, 'orderId'> = {
+      id: briefId,
+      productId: selectedProduct.id,
+      productName: selectedProduct.name,
+      petName: bespokeForm.petName,
+      guardian: bespokeForm.guardian,
+      requestedDelivery: bespokeForm.requestedDelivery,
+      notes: bespokeForm.notes,
+      selections: { ...customSelections },
+      paymentMethod,
+      shippingMethod,
+      createdAt: now.toISOString(),
+    };
+    const newOrder = createOrderFromBrief(orderId, nextBriefWithoutOrder, selectedProduct);
+    const nextBrief: BespokeBrief = { ...nextBriefWithoutOrder, orderId };
+    setBriefs((prev) => [nextBrief, ...prev].slice(0, 3));
+    setOrderList((prev) => [newOrder, ...prev]);
+    setActiveOrderId(orderId);
     setBespokeForm({ petName: '', guardian: '', requestedDelivery: '', notes: '' });
+    setBriefFeedback({
+      type: 'success',
+      text: `${nextBrief.petName} 的 ${nextBrief.productName} 已生成 ${nextBrief.id}，顾问将协助支付。`,
+    });
+    setPaymentFeedback(null);
   };
 
   const handleStageAdvance = (orderId: string) => {
     setOrderList((prev) =>
       prev.map((order) => {
         if (order.id !== orderId) return order;
-        const nextIndex = Math.min(order.stageIndex + 1, order.stages.length - 1);
+        const nextIndex = Math.min(order.stageIndex + 1, order.stages.length);
         return {
           ...order,
           stageIndex: nextIndex,
-          status:
-            nextIndex === 0
-              ? 'design'
-              : nextIndex === 1
-              ? 'production'
-              : nextIndex === 2
-              ? 'quality'
-              : nextIndex === 3
-              ? 'shipping'
-              : 'delivered',
+          status: statusSteps[Math.min(nextIndex, statusSteps.length - 1)],
         };
       }),
     );
+  };
+
+  const handleMoodboardSelect = (moodboardId: string) => {
+    const selectedBoard = moodboards.find((item) => item.id === moodboardId);
+    if (!selectedBoard) return;
+    setSelectedMoodboard(selectedBoard.id);
+    setCustomSelections((prev) => {
+      const basePalette = selectedProduct.customization.palette;
+      const accentPalette = selectedProduct.customization.accentPalette;
+      const matchedColor =
+        selectedBoard.palette.find((color) => basePalette.includes(color)) ?? basePalette[0];
+      const matchedAccent =
+        selectedBoard.palette.find((color) => accentPalette.includes(color)) ?? accentPalette[0];
+      return {
+        ...prev,
+        mood: selectedBoard.title,
+        color: matchedColor,
+        accent: matchedAccent,
+      };
+    });
+    setPreviewUpdatedAt(new Date());
+  };
+
+  const handlePaymentRedirect = () => {
+    if (briefs.length === 0) {
+      setPaymentFeedback({ type: 'error', text: '请先生成 Brief 再进行支付。' });
+      return;
+    }
+    const latestBrief = briefs[0];
+    const paymentLabel = getPaymentLabel(latestBrief.paymentMethod);
+    setPaymentFeedback({
+      type: 'success',
+      text: `${paymentLabel} 已唤起，订单 ${latestBrief.orderId} 将在支付确认后锁定生产。`,
+    });
+    setOrderList((prev) =>
+      prev.map((order) => {
+        if (order.id !== latestBrief.orderId) return order;
+        const stageIndexAfterPayment = Math.max(order.stageIndex, 1);
+        const normalizedStageIndex = Math.min(stageIndexAfterPayment, order.stages.length);
+        return {
+          ...order,
+          stageIndex: normalizedStageIndex,
+          status: statusSteps[Math.min(normalizedStageIndex, statusSteps.length - 1)],
+          logistics: {
+            ...order.logistics,
+            trackingCode: `PAY-${latestBrief.id}`,
+            lastUpdate: `${paymentLabel} 回执已生成，等待工坊排期`,
+          },
+        };
+      }),
+    );
+    setActiveOrderId(latestBrief.orderId);
   };
 
   return (
@@ -433,7 +535,7 @@ function App() {
               />
             </label>
             <div className="mood-row">
-              {moodLabels.map((label) => (
+              {moodChipOptions.map((label) => (
                 <button
                   key={label}
                   type="button"
@@ -495,7 +597,7 @@ function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setSelectedMoodboard(item.id)}
+                  onClick={() => handleMoodboardSelect(item.id)}
                   className={`moodboard-card ${selectedMoodboard === item.id ? 'active' : ''}`}
                 >
                   <div className="palette-row">
@@ -560,12 +662,20 @@ function App() {
             <button className="primary" type="submit">
               生成 Brief
             </button>
+            {briefFeedback && (
+              <p className={briefFeedback.type === 'error' ? 'error' : 'success'}>
+                {briefFeedback.text}
+              </p>
+            )}
             {briefs.length > 0 && (
               <div className="brief-list">
                 <p>最近生成的 Brief</p>
                 <ul>
                   {briefs.map((brief) => (
-                    <li key={brief}>{brief}</li>
+                    <li key={brief.id}>
+                      <strong>{brief.id}</strong> · {brief.productName} · {brief.petName} ·{' '}
+                      {new Date(brief.createdAt).toLocaleString()} · {getPaymentLabel(brief.paymentMethod)}
+                    </li>
                   ))}
                 </ul>
               </div>
@@ -605,9 +715,14 @@ function App() {
               <p>预计费用：{selectedProduct.priceRange}</p>
               <p>交付：{shippingMethod}</p>
             </div>
-            <button className="secondary" type="button">
+            <button className="secondary" type="button" onClick={handlePaymentRedirect}>
               跳转支付
             </button>
+            {paymentFeedback && (
+              <p className={paymentFeedback.type === 'error' ? 'error' : 'success'}>
+                {paymentFeedback.text}
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -630,9 +745,19 @@ function App() {
                   <h4>{order.productName}</h4>
                   <p>{order.reference}</p>
                 </header>
-                <p>当前节点：{order.stages[order.stageIndex].label}</p>
-                <button className="ghost" type="button" onClick={() => handleStageAdvance(order.id)}>
-                  推进至下一阶段
+                <p>
+                  当前节点：
+                  {order.stageIndex >= order.stages.length
+                    ? '交付完成'
+                    : order.stages[order.stageIndex].label}
+                </p>
+                <button
+                  className="ghost"
+                  type="button"
+                  onClick={() => handleStageAdvance(order.id)}
+                  disabled={order.stageIndex >= order.stages.length}
+                >
+                  {order.stageIndex >= order.stages.length ? '已完成' : '推进至下一阶段'}
                 </button>
               </article>
             ))}
