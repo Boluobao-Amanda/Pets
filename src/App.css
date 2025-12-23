@@ -530,11 +530,25 @@ label {
 }
 
 .brief-list li {
-  padding: 6px 12px;
+  width: fit-content;
+}
+
+.brief-pill {
+  border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
-  font-size: 0.85rem;
-  width: fit-content;
+  color: inherit;
+  font: inherit;
+  padding: 6px 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.brief-pill.active {
+  border-color: #f472b6;
+  background: rgba(244, 114, 182, 0.2);
 }
 
 .testimonial-card {

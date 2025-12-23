@@ -96,6 +96,7 @@ function App() {
     notes: '',
   });
   const [briefs, setBriefs] = useState<BespokeBrief[]>([]);
+  const [selectedBriefId, setSelectedBriefId] = useState<string | null>(null);
   const [briefFeedback, setBriefFeedback] = useState<FeedbackMessage | null>(null);
   const [paymentMethod, setPaymentMethod] = useState(paymentOptions[0].id);
   const [shippingMethod, setShippingMethod] = useState('白手套交付');
@@ -108,15 +109,49 @@ function App() {
     [orderList, activeOrderId],
   );
 
+  const selectedBrief = useMemo(() => {
+    if (briefs.length === 0) return null;
+    if (!selectedBriefId) return briefs[0];
+    return briefs.find((brief) => brief.id === selectedBriefId) ?? briefs[0];
+  }, [briefs, selectedBriefId]);
+
   const filteredProducts = useMemo(() => {
+    const normalizedSearch = searchTerm.trim().toLowerCase();
     return productCatalog.filter((product) => {
       const matchCategory = selectedCategory === 'all' || product.category === selectedCategory;
       const matchSearch =
-        product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        product.tags.some((tag) => tag.includes(searchTerm));
+        normalizedSearch.length === 0 ||
+        product.name.toLowerCase().includes(normalizedSearch) ||
+        product.tags.some((tag) => tag.toLowerCase().includes(normalizedSearch));
       return matchCategory && matchSearch;
     });
   }, [selectedCategory, searchTerm]);
+
+  const summaryDetails = selectedBrief
+    ? {
+        contextLabel: `当前 Brief · ${selectedBrief.petName}`,
+        briefLabel: selectedBrief.id,
+        productName: selectedBrief.productName,
+        palette: `${selectedBrief.selections.color} / ${selectedBrief.selections.accent}`,
+        mood: selectedBrief.selections.mood,
+        personalization: selectedBrief.selections.personalization || '等待雕刻内容',
+        priceRange:
+          productCatalog.find((product) => product.id === selectedBrief.productId)?.priceRange ??
+          '由顾问确认',
+        shipping: selectedBrief.shippingMethod,
+        paymentMethod: getPaymentLabel(selectedBrief.paymentMethod),
+      }
+    : {
+        contextLabel: '当前选品预览',
+        briefLabel: '尚未生成 Brief',
+        productName: selectedProduct.name,
+        palette: `${customSelections.color} / ${customSelections.accent}`,
+        mood: customSelections.mood,
+        personalization: customSelections.personalization || '等待雕刻内容',
+        priceRange: selectedProduct.priceRange,
+        shipping: shippingMethod,
+        paymentMethod: getPaymentLabel(paymentMethod),
+      };
 
   const handleProductSelect = (product: Product) => {
     setSelectedProduct(product);
@@ -167,6 +202,7 @@ function App() {
     const newOrder = createOrderFromBrief(orderId, nextBriefWithoutOrder, selectedProduct);
     const nextBrief: BespokeBrief = { ...nextBriefWithoutOrder, orderId };
     setBriefs((prev) => [nextBrief, ...prev].slice(0, 3));
+    setSelectedBriefId(nextBrief.id);
     setOrderList((prev) => [newOrder, ...prev]);
     setActiveOrderId(orderId);
     setBespokeForm({ petName: '', guardian: '', requestedDelivery: '', notes: '' });
@@ -174,6 +210,11 @@ function App() {
       type: 'success',
       text: `${nextBrief.petName} 的 ${nextBrief.productName} 已生成 ${nextBrief.id}，顾问将协助支付。`,
     });
+    setPaymentFeedback(null);
+  };
+
+  const handleBriefSelect = (briefId: string) => {
+    setSelectedBriefId(briefId);
     setPaymentFeedback(null);
   };
 
@@ -213,19 +254,18 @@ function App() {
   };
 
   const handlePaymentRedirect = () => {
-    if (briefs.length === 0) {
+    if (!selectedBrief) {
       setPaymentFeedback({ type: 'error', text: '请先生成 Brief 再进行支付。' });
       return;
     }
-    const latestBrief = briefs[0];
-    const paymentLabel = getPaymentLabel(latestBrief.paymentMethod);
+    const paymentLabel = getPaymentLabel(selectedBrief.paymentMethod);
     setPaymentFeedback({
       type: 'success',
-      text: `${paymentLabel} 已唤起，订单 ${latestBrief.orderId} 将在支付确认后锁定生产。`,
+      text: `${paymentLabel} 已唤起，订单 ${selectedBrief.orderId} 将在支付确认后锁定生产。`,
     });
     setOrderList((prev) =>
       prev.map((order) => {
-        if (order.id !== latestBrief.orderId) return order;
+        if (order.id !== selectedBrief.orderId) return order;
         const stageIndexAfterPayment = Math.max(order.stageIndex, 1);
         const normalizedStageIndex = Math.min(stageIndexAfterPayment, order.stages.length);
         return {
@@ -234,13 +274,13 @@ function App() {
           status: statusSteps[Math.min(normalizedStageIndex, statusSteps.length - 1)],
           logistics: {
             ...order.logistics,
-            trackingCode: `PAY-${latestBrief.id}`,
+            trackingCode: `PAY-${selectedBrief.id}`,
             lastUpdate: `${paymentLabel} 回执已生成，等待工坊排期`,
           },
         };
       }),
     );
-    setActiveOrderId(latestBrief.orderId);
+    setActiveOrderId(selectedBrief.orderId);
   };
 
   return (
@@ -671,12 +711,21 @@ function App() {
               <div className="brief-list">
                 <p>最近生成的 Brief</p>
                 <ul>
-                  {briefs.map((brief) => (
-                    <li key={brief.id}>
-                      <strong>{brief.id}</strong> · {brief.productName} · {brief.petName} ·{' '}
-                      {new Date(brief.createdAt).toLocaleString()} · {getPaymentLabel(brief.paymentMethod)}
-                    </li>
-                  ))}
+                  {briefs.map((brief) => {
+                    const isActive = selectedBrief?.id === brief.id;
+                    return (
+                      <li key={brief.id}>
+                        <button
+                          type="button"
+                          className={`brief-pill ${isActive ? 'active' : ''}`}
+                          onClick={() => handleBriefSelect(brief.id)}
+                        >
+                          <strong>{brief.id}</strong> · {brief.productName} · {brief.petName} ·{' '}
+                          {new Date(brief.createdAt).toLocaleString()} · {getPaymentLabel(brief.paymentMethod)}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}
@@ -709,11 +758,15 @@ function App() {
               </select>
             </label>
             <div className="summary-card">
-              <p>当前作品：{selectedProduct.name}</p>
-              <p>色板：{customSelections.color} / {customSelections.accent}</p>
-              <p>Mood：{customSelections.mood}</p>
-              <p>预计费用：{selectedProduct.priceRange}</p>
-              <p>交付：{shippingMethod}</p>
+              <p>{summaryDetails.contextLabel}</p>
+              <p>关联编号：{summaryDetails.briefLabel}</p>
+              <p>当前作品：{summaryDetails.productName}</p>
+              <p>色板：{summaryDetails.palette}</p>
+              <p>Mood：{summaryDetails.mood}</p>
+              <p>刻印：{summaryDetails.personalization}</p>
+              <p>预计费用：{summaryDetails.priceRange}</p>
+              <p>交付：{summaryDetails.shipping}</p>
+              <p>支付方式：{summaryDetails.paymentMethod}</p>
             </div>
             <button className="secondary" type="button" onClick={handlePaymentRedirect}>
               跳转支付
