@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from './App';
 
@@ -22,6 +22,18 @@ describe('PETS LOVE custom flow', () => {
     render(<App />);
 
     const paymentPanel = screen.getByText('支付 & 交付').parentElement as HTMLElement;
+    const cartHeading = screen.getByText('整理待生产的作品清单');
+    const cartSection = cartHeading.closest('section');
+    expect(cartSection).not.toBeNull();
+    const getCartItems = () => within(cartSection as HTMLElement).queryAllByRole('article');
+    const addCurrentConfigToCart = async () => {
+      const previousCount = getCartItems().length;
+      await user.click(screen.getByRole('button', { name: '加入购物车' }));
+      await waitFor(() => {
+        expect(getCartItems().length).toBe(previousCount + 1);
+      });
+    };
+    await addCurrentConfigToCart();
     const briefFormHeading = screen.getByText('定制 Brief');
     const briefForm = briefFormHeading.closest('form');
     expect(briefForm).not.toBeNull();
@@ -47,6 +59,7 @@ describe('PETS LOVE custom flow', () => {
       ) ?? null;
     expect(daybedCard).not.toBeNull();
     await user.click(within(daybedCard as HTMLElement).getByRole('button', { name: '加入定制工作流' }));
+    await addCurrentConfigToCart();
     await user.selectOptions(screen.getByLabelText('交付方式'), '国际空运');
     await user.click(screen.getByRole('radio', { name: /支付宝 · 全额支付/ }));
 
@@ -63,5 +76,36 @@ describe('PETS LOVE custom flow', () => {
     await within(paymentPanel).findByText(/交付：国际空运/);
     await user.click(screen.getByRole('button', { name: '跳转支付' }));
     await screen.findByText(/支付宝 · 全额支付 已唤起/);
+  });
+
+  it('aggregates cart totals when quantities change', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(screen.getByRole('button', { name: '加入购物车' }));
+    const cartHeading = screen.getByText('整理待生产的作品清单');
+    const cartSection = cartHeading.closest('section');
+    expect(cartSection).not.toBeNull();
+    const cartCards = await within(cartSection as HTMLElement).findAllByRole('article');
+    expect(cartCards.length).toBeGreaterThan(0);
+    const firstCartCard = cartCards[0];
+
+    const subtotal = screen.getByTestId('cart-subtotal');
+    const deposit = screen.getByTestId('cart-deposit');
+    const parseCurrency = (value: string | null) => Number((value ?? '').replace(/[^\d]/g, '') || 0);
+    const subtotalBefore = parseCurrency(subtotal.textContent);
+    const depositBefore = parseCurrency(deposit.textContent);
+    expect(subtotalBefore).toBeGreaterThan(0);
+    expect(depositBefore).toBeGreaterThan(0);
+
+    const quantityInput = within(firstCartCard).getByLabelText(/数量/);
+    fireEvent.change(quantityInput, { target: { value: '2' } });
+
+    await waitFor(() => {
+      const subtotalAfter = parseCurrency(subtotal.textContent);
+      const depositAfter = parseCurrency(deposit.textContent);
+      expect(subtotalAfter).toBe(subtotalBefore * 2);
+      expect(depositAfter).toBe(depositBefore * 2);
+    });
   });
 });

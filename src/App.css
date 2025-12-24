@@ -400,6 +400,22 @@ label {
   margin-bottom: 24px;
 }
 
+.studio-footer {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.studio-footer p {
+  margin: 0;
+  color: #cbd5ff;
+}
+
 .preview-object {
   width: 220px;
   height: 220px;
@@ -556,6 +572,105 @@ label {
   flex-direction: column;
   gap: 12px;
   min-height: 200px;
+}
+
+.cart-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 24px;
+}
+
+.cart-items {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cart-card {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(15, 23, 42, 0.6);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cart-card.active {
+  border-color: #c4b5fd;
+  box-shadow: 0 10px 25px rgba(79, 70, 229, 0.2);
+}
+
+.cart-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.cart-card-body {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.cart-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 8px;
+  color: #cbd5ff;
+}
+
+.quantity-field {
+  min-width: 120px;
+}
+
+.quantity-field input {
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 12px;
+  padding: 8px 12px;
+  color: #e2e8f0;
+}
+
+.cart-card-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cart-price {
+  color: #f9a8d4;
+}
+
+.cart-summary {
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(15, 23, 42, 0.7);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cart-note {
+  color: #94a3b8;
+  font-size: 0.9rem;
+}
+
+.secondary.active {
+  border-color: #c4b5fd;
+  color: #f8fafc;
+  background: rgba(196, 181, 253, 0.2);
+}
+
+.empty-state {
+  border: 1px dashed rgba(148, 163, 184, 0.4);
+  border-radius: 20px;
+  padding: 32px;
+  color: #94a3b8;
+  text-align: center;
 }
 
 .quote {

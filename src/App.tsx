@@ -9,7 +9,7 @@ import {
   productCategories,
   testimonials,
 } from './data/mockData';
-import type { BespokeBrief, CustomSelections, Order, OrderStage, Product } from './types';
+import type { BespokeBrief, CartItem, CustomSelections, Order, OrderStage, Product } from './types';
 
 const designPhases = ['灵感版', '材质原型', '终稿锁定'];
 const paymentOptions = [
@@ -21,6 +21,60 @@ const paymentOptions = [
   { id: 'alipay', name: '支付宝 · 全额支付', description: '支持花呗分期、自动对账' },
   { id: 'wire', name: '对公电汇', description: '适用于 Heritage 套系' },
 ];
+
+const formatCurrency = (value: number, currency = 'CNY') =>
+  new Intl.NumberFormat('zh-CN', {
+    style: 'currency',
+    currency,
+    maximumFractionDigits: 0,
+  }).format(value);
+
+const finishPremiumLookup: Record<string, number> = {
+  镜面: 0.15,
+  哑光: 0.05,
+  细腻拉丝: 0.08,
+  柔雾触感: 0.06,
+  丝绒质感: 0.07,
+  陶瓷光泽: 0.12,
+  博物馆级上光: 0.18,
+  局部金箔: 0.16,
+  晶透封层: 0.14,
+  防滑颗粒: 0.03,
+  金属漫反射: 0.05,
+  磨砂触感: 0.04,
+};
+
+const patternPremiumLookup: Record<string, number> = {
+  星轨刻纹: 0.05,
+  流星点缀: 0.04,
+  定制星座: 0.08,
+  几何镶嵌: 0.05,
+  云雾渲染: 0.06,
+  东方纹样: 0.07,
+  星云晕染: 0.05,
+  浮雕纹理: 0.04,
+  墨韵留白: 0.06,
+  地貌分区: 0.04,
+  经纬网格: 0.03,
+  手绘旅行印章: 0.05,
+};
+
+const sizePremiumRules: { test: (size: string) => boolean; premium: number }[] = [
+  { test: (size) => /110cm|140cm|80x120cm|双宠物/i.test(size), premium: 0.12 },
+  { test: (size) => /定制比例|可扩展/i.test(size), premium: 0.15 },
+];
+
+const calculateConfiguredPrice = (product: Product, selections: CustomSelections) => {
+  const finishPremium = finishPremiumLookup[selections.finish] ?? 0.06;
+  const patternPremium = patternPremiumLookup[selections.pattern] ?? 0.04;
+  const personalizationPremium = selections.personalization.trim().length > 0 ? 0.04 : 0;
+  const sizePremium =
+    sizePremiumRules.find((rule) => rule.test(selections.size))?.premium ?? 0;
+  const multiplier = 1 + finishPremium + patternPremium + personalizationPremium + sizePremium;
+  return Math.round(product.basePrice * multiplier);
+};
+
+const calculateDeposit = (price: number) => Math.round(price * 0.3);
 
 const getPaymentLabel = (paymentId: string) =>
   paymentOptions.find((option) => option.id === paymentId)?.name ?? '支付方式';
@@ -98,6 +152,9 @@ function App() {
   const [briefs, setBriefs] = useState<BespokeBrief[]>([]);
   const [selectedBriefId, setSelectedBriefId] = useState<string | null>(null);
   const [briefFeedback, setBriefFeedback] = useState<FeedbackMessage | null>(null);
+  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const [activeCartItemId, setActiveCartItemId] = useState<string | null>(null);
+  const [cartFeedback, setCartFeedback] = useState<FeedbackMessage | null>(null);
   const [paymentMethod, setPaymentMethod] = useState(paymentOptions[0].id);
   const [shippingMethod, setShippingMethod] = useState('白手套交付');
   const [paymentFeedback, setPaymentFeedback] = useState<FeedbackMessage | null>(null);
@@ -114,6 +171,29 @@ function App() {
     if (!selectedBriefId) return briefs[0];
     return briefs.find((brief) => brief.id === selectedBriefId) ?? briefs[0];
   }, [briefs, selectedBriefId]);
+
+  const priceEstimate = useMemo(
+    () => calculateConfiguredPrice(selectedProduct, customSelections),
+    [selectedProduct, customSelections],
+  );
+
+  const depositEstimate = useMemo(() => calculateDeposit(priceEstimate), [priceEstimate]);
+
+  const activeCartItem = useMemo(() => {
+    if (cartItems.length === 0) return null;
+    if (!activeCartItemId) return cartItems[0];
+    return cartItems.find((item) => item.id === activeCartItemId) ?? cartItems[0];
+  }, [cartItems, activeCartItemId]);
+
+  const cartSubtotal = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+    [cartItems],
+  );
+
+  const cartDeposit = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.depositAmount * item.quantity, 0),
+    [cartItems],
+  );
 
   const filteredProducts = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
@@ -135,29 +215,43 @@ function App() {
         palette: `${selectedBrief.selections.color} / ${selectedBrief.selections.accent}`,
         mood: selectedBrief.selections.mood,
         personalization: selectedBrief.selections.personalization || '等待雕刻内容',
-        priceRange:
-          productCatalog.find((product) => product.id === selectedBrief.productId)?.priceRange ??
-          '由顾问确认',
+        priceRange: formatCurrency(selectedBrief.estimatedPrice),
         shipping: selectedBrief.shippingMethod,
         paymentMethod: getPaymentLabel(selectedBrief.paymentMethod),
+        quantity: selectedBrief.quantity,
       }
-    : {
-        contextLabel: '当前选品预览',
-        briefLabel: '尚未生成 Brief',
-        productName: selectedProduct.name,
-        palette: `${customSelections.color} / ${customSelections.accent}`,
-        mood: customSelections.mood,
-        personalization: customSelections.personalization || '等待雕刻内容',
-        priceRange: selectedProduct.priceRange,
-        shipping: shippingMethod,
-        paymentMethod: getPaymentLabel(paymentMethod),
-      };
+    : activeCartItem
+      ? {
+          contextLabel: `待提交 Brief · ${activeCartItem.productName}`,
+          briefLabel: activeCartItem.id,
+          productName: activeCartItem.productName,
+          palette: `${activeCartItem.selections.color} / ${activeCartItem.selections.accent}`,
+          mood: activeCartItem.selections.mood,
+          personalization: activeCartItem.selections.personalization || '等待雕刻内容',
+          priceRange: formatCurrency(activeCartItem.unitPrice * activeCartItem.quantity),
+          shipping: shippingMethod,
+          paymentMethod: getPaymentLabel(paymentMethod),
+          quantity: activeCartItem.quantity,
+        }
+      : {
+          contextLabel: '当前选品预览',
+          briefLabel: '尚未生成 Brief',
+          productName: selectedProduct.name,
+          palette: `${customSelections.color} / ${customSelections.accent}`,
+          mood: customSelections.mood,
+          personalization: customSelections.personalization || '等待雕刻内容',
+          priceRange: formatCurrency(priceEstimate, selectedProduct.currency),
+          shipping: shippingMethod,
+          paymentMethod: getPaymentLabel(paymentMethod),
+          quantity: 1,
+        };
 
   const handleProductSelect = (product: Product) => {
     setSelectedProduct(product);
     setCustomSelections(createDefaultSelections(product));
     setActivePhase(designPhases[0]);
     setSelectedMoodboard(moodboards[0].id);
+    setCartFeedback(null);
   };
 
   const handleSelectionChange = (field: keyof CustomSelections, value: string) => {
@@ -177,6 +271,44 @@ function App() {
     setMembershipForm((prev) => ({ ...prev, story: '' }));
   };
 
+  const handleAddCartItem = () => {
+    const newItem: CartItem = {
+      id: `CART-${Date.now()}`,
+      productId: selectedProduct.id,
+      productName: selectedProduct.name,
+      previewUrl: selectedProduct.heroImage,
+      selections: { ...customSelections },
+      quantity: 1,
+      unitPrice: priceEstimate,
+      depositAmount: depositEstimate,
+    };
+    setCartItems((prev) => [newItem, ...prev]);
+    setActiveCartItemId(newItem.id);
+    setCartFeedback({
+      type: 'success',
+      text: `${selectedProduct.name} 已加入购物车，订金参考 ${formatCurrency(depositEstimate)}。`,
+    });
+  };
+
+  const handleCartItemSelect = (cartItemId: string) => {
+    setActiveCartItemId(cartItemId);
+    setCartFeedback(null);
+  };
+
+  const handleCartQuantityChange = (cartItemId: string, quantity: number) => {
+    if (Number.isNaN(quantity)) return;
+    const normalized = Math.min(5, Math.max(1, quantity));
+    setCartItems((prev) =>
+      prev.map((item) => (item.id === cartItemId ? { ...item, quantity: normalized } : item)),
+    );
+  };
+
+  const handleCartRemove = (cartItemId: string) => {
+    setCartItems((prev) => prev.filter((item) => item.id !== cartItemId));
+    setCartFeedback(null);
+    setActiveCartItemId((current) => (current === cartItemId ? null : current));
+  };
+
   const handleBriefSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!bespokeForm.petName || !bespokeForm.guardian || !bespokeForm.requestedDelivery) {
@@ -186,20 +318,32 @@ function App() {
     const now = new Date();
     const briefId = `BRF-${now.getTime()}`;
     const orderId = `ORD-${now.getTime()}`;
+    const productFromCart = activeCartItem
+      ? productCatalog.find((product) => product.id === activeCartItem.productId)
+      : null;
+    const productForBrief = productFromCart ?? selectedProduct;
+    const selectionsForBrief = activeCartItem?.selections ?? customSelections;
+    const quantity = activeCartItem?.quantity ?? 1;
+    const estimatedPrice = activeCartItem
+      ? activeCartItem.unitPrice * activeCartItem.quantity
+      : calculateConfiguredPrice(productForBrief, selectionsForBrief);
     const nextBriefWithoutOrder: Omit<BespokeBrief, 'orderId'> = {
       id: briefId,
-      productId: selectedProduct.id,
-      productName: selectedProduct.name,
+      productId: productForBrief.id,
+      productName: productForBrief.name,
       petName: bespokeForm.petName,
       guardian: bespokeForm.guardian,
       requestedDelivery: bespokeForm.requestedDelivery,
       notes: bespokeForm.notes,
-      selections: { ...customSelections },
+      selections: { ...selectionsForBrief },
       paymentMethod,
       shippingMethod,
       createdAt: now.toISOString(),
+      quantity,
+      estimatedPrice,
+      cartItemId: activeCartItem?.id,
     };
-    const newOrder = createOrderFromBrief(orderId, nextBriefWithoutOrder, selectedProduct);
+    const newOrder = createOrderFromBrief(orderId, nextBriefWithoutOrder, productForBrief);
     const nextBrief: BespokeBrief = { ...nextBriefWithoutOrder, orderId };
     setBriefs((prev) => [nextBrief, ...prev].slice(0, 3));
     setSelectedBriefId(nextBrief.id);
@@ -652,13 +796,107 @@ function App() {
                 </button>
               ))}
             </div>
+            <div className="studio-footer">
+              <div>
+                <p>金额预估：{formatCurrency(priceEstimate, selectedProduct.currency)}</p>
+                <p>订金参考（30%）：{formatCurrency(depositEstimate, selectedProduct.currency)}</p>
+              </div>
+              <button className="primary" type="button" onClick={handleAddCartItem}>
+                加入购物车
+              </button>
+            </div>
+            {cartFeedback && (
+              <p className={cartFeedback.type === 'error' ? 'error' : 'success'}>
+                {cartFeedback.text}
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="cart">
+        <SectionHeader
+          eyebrow="04 · 购物车"
+          title="整理待生产的作品清单"
+          description="可一次性为多位宠物或多种品类排产，支持选择 Brief 来源、调整数量与移除样品。"
+        />
+        <div className="cart-grid">
+          <div className="cart-items">
+            {cartItems.length === 0 ? (
+              <p className="empty-state">
+                购物车为空，请从上方选品并加入购物车，系统会根据配置计算订金与生产顺序。
+              </p>
+            ) : (
+              cartItems.map((item) => {
+                const isActive = activeCartItem?.id === item.id;
+                return (
+                  <article key={item.id} className={`cart-card ${isActive ? 'active' : ''}`}>
+                    <div className="cart-card-header">
+                      <div>
+                        <h4>{item.productName}</h4>
+                        <p>{item.selections.mood} · {item.selections.pattern}</p>
+                      </div>
+                      <p className="cart-price">
+                        单件：{formatCurrency(item.unitPrice)} · 订金 {formatCurrency(item.depositAmount)}
+                      </p>
+                    </div>
+                    <div className="cart-card-body">
+                      <div className="cart-meta">
+                        <p>颜色：{item.selections.color}</p>
+                        <p>高光：{item.selections.accent}</p>
+                        <p>尺寸：{item.selections.size}</p>
+                        <p>刻印：{item.selections.personalization || '待补充'}</p>
+                      </div>
+                      <label className="quantity-field">
+                        数量
+                        <input
+                          type="number"
+                          aria-label={`数量-${item.productName}`}
+                          min={1}
+                          max={5}
+                          value={item.quantity}
+                          onChange={(event) => handleCartQuantityChange(item.id, Number(event.target.value))}
+                        />
+                      </label>
+                    </div>
+                    <div className="cart-card-actions">
+                      <button
+                        className={isActive ? 'secondary active' : 'secondary'}
+                        type="button"
+                        onClick={() => handleCartItemSelect(item.id)}
+                      >
+                        {isActive ? '当前 Brief 来源' : '设为 Brief 来源'}
+                      </button>
+                      <button
+                        className="ghost"
+                        type="button"
+                        onClick={() => handleCartRemove(item.id)}
+                        aria-label={`移除${item.productName}`}
+                      >
+                        移除
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+          <div className="cart-summary">
+            <h3>金额预估</h3>
+            <p>项目数：{cartItems.length}</p>
+            <p data-testid="cart-subtotal">作品合计：{formatCurrency(cartSubtotal || priceEstimate)}</p>
+            <p data-testid="cart-deposit">订金参考：{formatCurrency(cartDeposit || depositEstimate)}</p>
+            <p className="cart-note">
+              金额将根据最终 Brief 锁定。Couture/Heritage 会员可申请拆分账期与白手套交付。
+            </p>
+            <p className="cart-note">完成 Brief 后继续在下方选择支付方式。</p>
           </div>
         </div>
       </section>
 
       <section className="checkout">
         <SectionHeader
-          eyebrow="04 · 生成下单信息"
+          eyebrow="05 · 生成下单信息"
           title="确认 Bespoke Brief 并完成支付"
           description="选定预览后，可生成生产 brief、选择支付方式与交付方式。团队将在后台同步所有节点。"
         />
@@ -721,7 +959,9 @@ function App() {
                           onClick={() => handleBriefSelect(brief.id)}
                         >
                           <strong>{brief.id}</strong> · {brief.productName} · {brief.petName} ·{' '}
-                          {new Date(brief.createdAt).toLocaleString()} · {getPaymentLabel(brief.paymentMethod)}
+                          {new Date(brief.createdAt).toLocaleString()} ·{' '}
+                          {formatCurrency(brief.estimatedPrice)} · {brief.quantity} 件 ·{' '}
+                          {getPaymentLabel(brief.paymentMethod)}
                         </button>
                       </li>
                     );
@@ -764,6 +1004,7 @@ function App() {
               <p>色板：{summaryDetails.palette}</p>
               <p>Mood：{summaryDetails.mood}</p>
               <p>刻印：{summaryDetails.personalization}</p>
+              <p>数量：{summaryDetails.quantity}</p>
               <p>预计费用：{summaryDetails.priceRange}</p>
               <p>交付：{summaryDetails.shipping}</p>
               <p>支付方式：{summaryDetails.paymentMethod}</p>
@@ -782,7 +1023,7 @@ function App() {
 
       <section className="orders">
         <SectionHeader
-          eyebrow="05 · 订单追踪"
+          eyebrow="06 · 订单追踪"
           title="可视化的生产节点与物流通知"
           description="系统会同步工坊进度、质检与物流数据，订单状态透明可追溯。"
         />
@@ -842,7 +1083,7 @@ function App() {
 
       <section className="testimonials">
         <SectionHeader
-          eyebrow="06 · 体验回声"
+          eyebrow="07 · 体验回声"
           title="来自收藏家的反馈"
           description="每一个作品都配套可追溯档案，客户可复刻、巡展或赠礼。"
         />

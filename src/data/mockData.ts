@@ -21,6 +21,8 @@ export const productCatalog: Product[] = [
     category: 'daily',
     description: '使用植鞣皮和太空绳材结合的项圈，可在行走时呈现微光，搭配个性字体雕刻。',
     priceRange: '¥2,800 - ¥6,600',
+    basePrice: 2800,
+    currency: 'CNY',
     leadTime: '21 天交付',
     heroImage:
       'https://images.unsplash.com/photo-1517849845537-4d257902454a?auto=format&fit=crop&w=800&q=80',
@@ -43,6 +45,8 @@ export const productCatalog: Product[] = [
     category: 'decor',
     description: '三层云朵泡沫包裹香氛芯的休憩榻，支持布料拼接、靠包刺绣与香氛润饰。',
     priceRange: '¥9,800 - ¥18,000',
+    basePrice: 9800,
+    currency: 'CNY',
     leadTime: '30 天交付',
     heroImage:
       'https://images.unsplash.com/photo-1546182990-dffeafbe841d?auto=format&fit=crop&w=800&q=80',
@@ -65,6 +69,8 @@ export const productCatalog: Product[] = [
     category: 'art',
     description: '与驻馆艺术家联合创作的高定肖像，支持材质拼接、金属叶点缀与数字孪生档案。',
     priceRange: '¥18,000 - ¥55,000',
+    basePrice: 18000,
+    currency: 'CNY',
     leadTime: '45 天交付',
     heroImage:
       'https://images.unsplash.com/photo-1517423440428-a5a00ad493e8?auto=format&fit=crop&w=800&q=80',
@@ -87,6 +93,8 @@ export const productCatalog: Product[] = [
     category: 'daily',
     description: '包含便携餐具、车载垫与移动香氛的出行组合，强调轻量与可快速折叠收纳。',
     priceRange: '¥5,200 - ¥9,200',
+    basePrice: 5200,
+    currency: 'CNY',
     leadTime: '18 天交付',
     heroImage:
       'https://images.unsplash.com/photo-1507146426996-ef05306b995a?auto=format&fit=crop&w=800&q=80',

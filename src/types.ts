@@ -6,6 +6,8 @@ export interface Product {
   category: ProductCategory;
   description: string;
   priceRange: string;
+  basePrice: number;
+  currency: string;
   leadTime: string;
   heroImage: string;
   tags: string[];
@@ -44,6 +46,9 @@ export interface BespokeBrief {
   paymentMethod: string;
   shippingMethod: string;
   createdAt: string;
+  quantity: number;
+  estimatedPrice: number;
+  cartItemId?: string;
   orderId: string;
 }
 
@@ -91,4 +96,15 @@ export interface Testimonial {
   pet: string;
   quote: string;
   deliverable: string;
+}
+
+export interface CartItem {
+  id: string;
+  productId: string;
+  productName: string;
+  previewUrl: string;
+  selections: CustomSelections;
+  quantity: number;
+  unitPrice: number;
+  depositAmount: number;
 }
