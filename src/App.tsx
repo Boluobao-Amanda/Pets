@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import './App.css';
 import { SectionHeader } from './components/SectionHeader';
+import { brandContact } from './config';
 import {
   activeOrders,
   membershipTiers,
@@ -13,13 +14,14 @@ import type {
   BespokeBrief,
   CartItem,
   CustomSelections,
+  DesignPhase,
   Order,
   OrderStage,
   Product,
   RenderShot,
 } from './types';
 
-const designPhases = ['灵感版', '材质原型', '终稿锁定'] as const;
+const designPhases: DesignPhase[] = ['灵感版', '材质原型', '终稿锁定'];
 const paymentOptions = [
   {
     id: 'wechat',
@@ -179,7 +181,7 @@ function App() {
     story: '',
   });
   const [membershipSuccess, setMembershipSuccess] = useState('');
-  const [activePhase, setActivePhase] = useState(designPhases[0]);
+  const [activePhase, setActivePhase] = useState<DesignPhase>(designPhases[0]);
   const [selectedMoodboard, setSelectedMoodboard] = useState(moodboards[0].id);
   const [renderShots, setRenderShots] = useState<RenderShot[]>([]);
   const [activeRenderShotId, setActiveRenderShotId] = useState<string | null>(null);
@@ -1295,7 +1297,9 @@ function App() {
         <div>
           <p className="eyebrow">Contact</p>
           <h3>预约顾问 · 体验工坊驻留</h3>
-          <p>WeChat：PETSLOVE-Studio · 电话：400-800-2025 · 邮箱：atelier@petslove.com</p>
+          <p>
+            WeChat：{brandContact.wechat} · 电话：{brandContact.phone} · 邮箱：{brandContact.email}
+          </p>
         </div>
         <button className="primary">立即沟通</button>
       </footer>

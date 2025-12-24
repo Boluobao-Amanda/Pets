@@ -98,6 +98,8 @@ export interface Testimonial {
   deliverable: string;
 }
 
+export type DesignPhase = '灵感版' | '材质原型' | '终稿锁定';
+
 export interface CartItem {
   id: string;
   productId: string;
@@ -113,7 +115,7 @@ export interface RenderShot {
   id: string;
   productId: string;
   productName: string;
-  phase: string;
+  phase: DesignPhase;
   selections: CustomSelections;
   capturedAt: string;
   estimatedPrice: number;

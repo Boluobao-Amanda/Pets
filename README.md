@@ -20,3 +20,14 @@ npm run build  # 生产构建
 ```
 
 > 如需部署，可提前运行 `npm run build` 生成 `dist/` 后交由任意静态托管服务。
+
+## 部署到 Vercel
+
+1. **准备环境**：确认 Node.js ≥ 20.19（Vite 7 的最低要求），安装 Vercel CLI `npm i -g vercel` 并登录 `vercel login`。
+2. **配置环境变量**：根据 `.vercel/.env.production.local` 中的模板更新联系方式（或运行 `vercel env pull .vercel/.env.production.local` 与线上同步）。
+3. **连接并部署**：
+   ```bash
+   vercel link              # 第一次部署时绑定项目
+   vercel --prod            # 读取 vercel.json，运行 npm run build 并上传 dist
+   ```
+4. `vercel.json` 已声明 `buildCommand`/`outputDirectory`，无额外 API 路由需求即可作为静态站点发布。
