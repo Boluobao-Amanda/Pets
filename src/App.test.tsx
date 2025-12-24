@@ -108,4 +108,20 @@ describe('PETS LOVE custom flow', () => {
       expect(depositAfter).toBe(depositBefore * 2);
     });
   });
+
+  it('stores render shots on the showcase wall and reapplies them to the preview', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.selectOptions(screen.getByLabelText('纹理/工艺'), '定制星座');
+    await user.selectOptions(screen.getByLabelText('表面处理'), '镜面');
+    await user.type(screen.getByPlaceholderText('如：Blu — Midnight Sonnet'), 'Alpha crest');
+
+    await user.click(screen.getByRole('button', { name: '保存至展示墙' }));
+    const applyButton = await screen.findByRole('button', { name: '应用到预览' });
+
+    await user.selectOptions(screen.getByLabelText('纹理/工艺'), '星轨刻纹');
+    await user.click(applyButton);
+    await screen.findByText('纹理：定制星座');
+  });
 });

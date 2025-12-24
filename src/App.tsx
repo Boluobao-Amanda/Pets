@@ -9,9 +9,17 @@ import {
   productCategories,
   testimonials,
 } from './data/mockData';
-import type { BespokeBrief, CartItem, CustomSelections, Order, OrderStage, Product } from './types';
+import type {
+  BespokeBrief,
+  CartItem,
+  CustomSelections,
+  Order,
+  OrderStage,
+  Product,
+  RenderShot,
+} from './types';
 
-const designPhases = ['灵感版', '材质原型', '终稿锁定'];
+const designPhases = ['灵感版', '材质原型', '终稿锁定'] as const;
 const paymentOptions = [
   {
     id: 'wechat',
@@ -90,6 +98,37 @@ const orderStageTemplate: OrderStage[] = [
 
 const moodLabels = ['静谧', '先锋', '浪漫', '户外'];
 const moodChipOptions = Array.from(new Set([...moodLabels, ...moodboards.map((item) => item.title)]));
+const MAX_RENDER_SHOTS = 4;
+
+const designPhaseInsights: Record<
+  (typeof designPhases)[number],
+  { subtitle: string; description: string; deliverables: string[]; baseDuration: number }
+> = {
+  灵感版: {
+    subtitle: 'Mood briefing',
+    description: '顾问收集宠物故事、空间照片与使用场景，输出多套 Moodboard 供灵感挑选。',
+    deliverables: ['Moodboard 3 套', '故事板与材质线索', '采集清单 & 预约安排'],
+    baseDuration: 3,
+  },
+  材质原型: {
+    subtitle: 'Material lab',
+    description: '工坊根据锁定色板与纹理制作触感样带，并模拟材质组合与刻印位置。',
+    deliverables: ['材质样带寄送', '刻印排版稿', '结构/尺寸校核记录'],
+    baseDuration: 7,
+  },
+  终稿锁定: {
+    subtitle: 'Final approval',
+    description: '将所有参数写入 Bespoke Brief，确认支付计划与交付方式后进入生产排期。',
+    deliverables: ['Bespoke Brief vFinal', '支付计划 & 对账信息', '生产/物流档期确认'],
+    baseDuration: 5,
+  },
+};
+
+const membershipAcceleration: Record<string, number> = {
+  atelier: 0,
+  couture: -1,
+  heritage: -2,
+};
 
 const createDefaultSelections = (product: Product): CustomSelections => ({
   color: product.customization.palette[0],
@@ -142,6 +181,9 @@ function App() {
   const [membershipSuccess, setMembershipSuccess] = useState('');
   const [activePhase, setActivePhase] = useState(designPhases[0]);
   const [selectedMoodboard, setSelectedMoodboard] = useState(moodboards[0].id);
+  const [renderShots, setRenderShots] = useState<RenderShot[]>([]);
+  const [activeRenderShotId, setActiveRenderShotId] = useState<string | null>(null);
+  const [renderFeedback, setRenderFeedback] = useState<FeedbackMessage | null>(null);
   const [previewUpdatedAt, setPreviewUpdatedAt] = useState<Date>(new Date());
   const [bespokeForm, setBespokeForm] = useState({
     petName: '',
@@ -207,6 +249,20 @@ function App() {
     });
   }, [selectedCategory, searchTerm]);
 
+  const activePhaseInsight = useMemo(() => {
+    const metadata = designPhaseInsights[activePhase] ?? designPhaseInsights[designPhases[0]];
+    const acceleration = membershipAcceleration[membershipTier] ?? 0;
+    const timelineDays = Math.max(1, metadata.baseDuration + acceleration);
+    const personalizationLabel = customSelections.personalization || '待确认';
+    return {
+      ...metadata,
+      timelineDays,
+      narrative: `${metadata.description} 当前 ${selectedProduct.name} 方案以 ${customSelections.pattern}/${customSelections.finish} 呈现，色板 ${customSelections.color} → ${customSelections.accent}，刻印 ${personalizationLabel}。`,
+      paletteSummary: `${customSelections.color} / ${customSelections.accent}`,
+      personalizationLabel,
+    };
+  }, [activePhase, membershipTier, selectedProduct, customSelections]);
+
   const summaryDetails = selectedBrief
     ? {
         contextLabel: `当前 Brief · ${selectedBrief.petName}`,
@@ -252,9 +308,11 @@ function App() {
     setActivePhase(designPhases[0]);
     setSelectedMoodboard(moodboards[0].id);
     setCartFeedback(null);
+    setRenderFeedback(null);
   };
 
   const handleSelectionChange = (field: keyof CustomSelections, value: string) => {
+    setRenderFeedback(null);
     setCustomSelections((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -288,6 +346,7 @@ function App() {
       type: 'success',
       text: `${selectedProduct.name} 已加入购物车，订金参考 ${formatCurrency(depositEstimate)}。`,
     });
+    setRenderFeedback(null);
   };
 
   const handleCartItemSelect = (cartItemId: string) => {
@@ -395,6 +454,55 @@ function App() {
       };
     });
     setPreviewUpdatedAt(new Date());
+    setRenderFeedback(null);
+  };
+
+  const handleCaptureRenderShot = () => {
+    const shot: RenderShot = {
+      id: `SHOT-${Date.now()}`,
+      productId: selectedProduct.id,
+      productName: selectedProduct.name,
+      phase: activePhase,
+      selections: { ...customSelections },
+      capturedAt: new Date().toISOString(),
+      estimatedPrice: priceEstimate,
+      depositAmount: depositEstimate,
+      moodboardId: selectedMoodboard,
+    };
+    setRenderShots((prev) => [shot, ...prev].slice(0, MAX_RENDER_SHOTS));
+    setActiveRenderShotId(shot.id);
+    setRenderFeedback({
+      type: 'success',
+      text: `${shot.productName} · ${shot.phase} 快照已保存至展示墙。`,
+    });
+  };
+
+  const handleApplyRenderShot = (shotId: string) => {
+    const shot = renderShots.find((item) => item.id === shotId);
+    if (!shot) {
+      setRenderFeedback({ type: 'error', text: '未找到对应的展示快照。' });
+      return;
+    }
+    const linkedProduct = productCatalog.find((product) => product.id === shot.productId);
+    if (!linkedProduct) {
+      setRenderFeedback({ type: 'error', text: '该快照关联的商品已下架。' });
+      return;
+    }
+    setSelectedProduct(linkedProduct);
+    setCustomSelections({ ...shot.selections });
+    setActivePhase(shot.phase);
+    if (moodboards.some((board) => board.id === shot.moodboardId)) {
+      setSelectedMoodboard(shot.moodboardId);
+    }
+    setPreviewUpdatedAt(new Date());
+    setActiveRenderShotId(shot.id);
+    setRenderFeedback({ type: 'success', text: `已恢复 ${shot.productName} 的 ${shot.phase} 快照。` });
+  };
+
+  const handleRemoveRenderShot = (shotId: string) => {
+    setRenderShots((prev) => prev.filter((shot) => shot.id !== shotId));
+    setActiveRenderShotId((current) => (current === shotId ? null : current));
+    setRenderFeedback({ type: 'success', text: '已从展示墙移除快照。' });
   };
 
   const handlePaymentRedirect = () => {
@@ -764,6 +872,24 @@ function App() {
                 <p>更新时间：{previewUpdatedAt.toLocaleTimeString()}</p>
               </div>
             </div>
+            <div className="phase-insight">
+              <div>
+                <p className="eyebrow">{activePhaseInsight.subtitle}</p>
+                <h4>
+                  {activePhase} · 预计 {activePhaseInsight.timelineDays} 天
+                </h4>
+                <p>{activePhaseInsight.narrative}</p>
+              </div>
+              <ul>
+                {activePhaseInsight.deliverables.map((deliverable) => (
+                  <li key={deliverable}>{deliverable}</li>
+                ))}
+              </ul>
+              <div className="phase-metrics">
+                <span>色板：{activePhaseInsight.paletteSummary}</span>
+                <span>刻印：{activePhaseInsight.personalizationLabel}</span>
+              </div>
+            </div>
             <div className="phase-row">
               {designPhases.map((phase) => (
                 <button
@@ -795,6 +921,71 @@ function App() {
                   </div>
                 </button>
               ))}
+            </div>
+            <div className="render-wall">
+              <div className="render-wall-header">
+                <div>
+                  <p className="eyebrow">展示墙</p>
+                  <h4>定制效果快照</h4>
+                </div>
+                <button className="ghost" type="button" onClick={handleCaptureRenderShot}>
+                  保存至展示墙
+                </button>
+              </div>
+              {renderShots.length === 0 ? (
+                <p className="render-wall-empty">
+                  暂无快照。保存当前效果以对比不同 moodboard 或尺寸，系统最多保留 {MAX_RENDER_SHOTS} 份。
+                </p>
+              ) : (
+                <div className="render-shot-grid">
+                  {renderShots.map((shot) => (
+                    <article
+                      key={shot.id}
+                      className={`shot-card ${activeRenderShotId === shot.id ? 'active' : ''}`}
+                    >
+                      <div
+                        className="shot-preview"
+                        style={{
+                          background: `linear-gradient(140deg, ${shot.selections.color}, ${shot.selections.accent})`,
+                        }}
+                      >
+                        <span>{shot.selections.pattern}</span>
+                      </div>
+                      <div className="shot-body">
+                        <p>{shot.productName}</p>
+                        <p>
+                          {shot.phase} · {shot.selections.mood}
+                        </p>
+                        <p>色板：{shot.selections.color} / {shot.selections.accent}</p>
+                        <p>预算：{formatCurrency(shot.estimatedPrice)}</p>
+                        <p>订金：{formatCurrency(shot.depositAmount)}</p>
+                        <p>捕捉：{new Date(shot.capturedAt).toLocaleString()}</p>
+                      </div>
+                      <div className="shot-actions">
+                        <button
+                          type="button"
+                          className="secondary"
+                          onClick={() => handleApplyRenderShot(shot.id)}
+                        >
+                          应用到预览
+                        </button>
+                        <button
+                          type="button"
+                          className="ghost"
+                          onClick={() => handleRemoveRenderShot(shot.id)}
+                        >
+                          移除
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {renderFeedback && (
+                <p className={renderFeedback.type === 'error' ? 'error' : 'success'}>
+                  {renderFeedback.text}
+                </p>
+              )}
             </div>
             <div className="studio-footer">
               <div>

@@ -108,3 +108,15 @@ export interface CartItem {
   unitPrice: number;
   depositAmount: number;
 }
+
+export interface RenderShot {
+  id: string;
+  productId: string;
+  productName: string;
+  phase: string;
+  selections: CustomSelections;
+  capturedAt: string;
+  estimatedPrice: number;
+  depositAmount: number;
+  moodboardId: string;
+}
